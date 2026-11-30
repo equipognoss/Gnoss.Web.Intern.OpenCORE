@@ -328,7 +328,7 @@ Està segur que vol copiar els fitxers a l'arxiu
 6100
 Confirmar supressió del fitxer
 Confirmar supressió del directori
-Confirmar supressió m�ltiple de fitxers
+Confirmar supressió múltiple de fitxers
 Està segur de voler suprimir '{0}'?
 Està segur de voler suprimir la carpeta '{0}' i tot el seu contingut?
 Està segur de voler esborrar estos {0} elements?

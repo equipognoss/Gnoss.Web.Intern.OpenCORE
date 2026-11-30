@@ -1,4 +1,4 @@
-using Es.Riam.Gnoss.Util.General;
+﻿using Es.Riam.Gnoss.Util.General;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -40,7 +40,7 @@ namespace Gnoss.Web.Intern
                 .ConfigureServices((context, services) =>
                 {
                     LoggingService.SuscribirCambios(context, _startupLogger);
-                    _startupLogger.Information("Suscripci�n a cambios de configuraci�n registrada");
+                    _startupLogger.Information("Suscripción a cambios de configuración registrada");
                 })
                 .ConfigureWebHostDefaults(webBuilder =>
                 {
@@ -54,7 +54,7 @@ namespace Gnoss.Web.Intern
                         options.ListenAnyIP(apiPort);
                         options.ListenAnyIP(managementPort);
 #endif
-                    }); // Maximo tama�o de subida ~ 1Gb
+                    }); // Maximo tamaño de subida ~ 1Gb
                     AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
                 });
     }
