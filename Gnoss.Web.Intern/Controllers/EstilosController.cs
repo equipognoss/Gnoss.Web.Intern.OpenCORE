@@ -19,436 +19,435 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace Gnoss.Web.Intern.Controllers
+namespace Gnoss.Web.Intern.Controllers;
+
+[Route("[controller]")]
+[ApiController]
+[Authorize]
+public class EstilosController : ControllerBaseIntern
 {
-    [Route("[controller]")]
-    [ApiController]
-    [Authorize]
-    public class EstilosController : ControllerBaseIntern
+    #region Miembros
+
+    /// <summary>
+    /// Almacena la ruta de las imagenes
+    /// </summary>
+    private static string mRutaImagenes = null;
+
+    /// <summary>
+    /// Almacenamos la ruta a las ontologías.
+    /// </summary>
+    private static string mRutaOntologias = null;
+
+    /// <summary>
+    /// Almacenamos la ruta del fichero del zip
+    /// </summary>
+    private static string mRutaZipExe = null;
+
+    private static string mAzureStorageConnectionString;
+    private static string mAzureStorageConnectionStringOntologias = "";
+
+    private GestionArchivos mGestorArchivos;
+    private IWebHostEnvironment _env;
+    private IHttpContextAccessor _httpContextAccessor;
+    private GestionArchivos mGestorArchivosOntologias;
+    private FileOperationsService _fileOperationsService;
+    private IUtilArchivos _utilArchivos;
+    private new readonly ILogger mLogger;
+    #endregion
+
+    public EstilosController(LoggingService loggingService, IHttpContextAccessor httpContextAccessor, IWebHostEnvironment env, ConfigService configService, IUtilArchivos utilArchivos, RedisCacheWrapper redisCacheWrapper, ILoggerFactory loggerFactory) : base(loggingService, redisCacheWrapper, configService, loggerFactory)
     {
-        #region Miembros
-
-        /// <summary>
-        /// Almacena la ruta de las imagenes
-        /// </summary>
-        private static string mRutaImagenes = null;
-
-        /// <summary>
-        /// Almacenamos la ruta a las ontologías.
-        /// </summary>
-        private static string mRutaOntologias = null;
-
-        /// <summary>
-        /// Almacenamos la ruta del fichero del zip
-        /// </summary>
-        private static string mRutaZipExe = null;
-
-        private static string mAzureStorageConnectionString;
-        private static string mAzureStorageConnectionStringOntologias = "";
-
-        private GestionArchivos mGestorArchivos;
-        private IWebHostEnvironment _env;
-        private IHttpContextAccessor _httpContextAccessor;
-        private GestionArchivos mGestorArchivosOntologias;
-        private FileOperationsService _fileOperationsService;
-        private IUtilArchivos _utilArchivos;
-        private new readonly ILogger mLogger;
-        #endregion
-
-        public EstilosController(LoggingService loggingService, IHttpContextAccessor httpContextAccessor, IWebHostEnvironment env, ConfigService configService, IUtilArchivos utilArchivos, RedisCacheWrapper redisCacheWrapper, ILoggerFactory loggerFactory) : base(loggingService, redisCacheWrapper, configService, loggerFactory)
+        _httpContextAccessor = httpContextAccessor;
+        mLogger = loggerFactory.CreateLogger<EstilosController>();
+        mRutaImagenes = configService.GetRutaImagenes();
+        if (string.IsNullOrEmpty(mRutaImagenes))
         {
-            _httpContextAccessor = httpContextAccessor;
-            mLogger = loggerFactory.CreateLogger<EstilosController>();
-            mRutaImagenes = configService.GetRutaImagenes();
-            if (string.IsNullOrEmpty(mRutaImagenes))
-            {
-                mRutaImagenes = Path.Combine(env.ContentRootPath, UtilArchivos.ContentImagenes);
-            }
-
-            mRutaOntologias = configService.GetRutaOntologias();
-            if (string.IsNullOrEmpty(mRutaOntologias))
-            {
-                mRutaOntologias = Path.Combine(env.ContentRootPath, UtilArchivos.ContentOntologias);
-            }
-
-            _env = env;
-            _fileOperationsService = new FileOperationsService(mLoggingService, _env);
-
-            mRutaZipExe = Path.Combine(env.ContentRootPath, "zip");
-
-            mAzureStorageConnectionString = mConfigService.ObtenerAzureStorageConnectionString();
-
-            if (!string.IsNullOrEmpty(mAzureStorageConnectionString))
-            {
-                mAzureStorageConnectionStringOntologias = mAzureStorageConnectionString + "/" + UtilArchivos.ContentOntologias;
-                mAzureStorageConnectionString += "/" + UtilArchivos.ContentImagenes;
-            }
-            else if (mAzureStorageConnectionString == null)
-            {
-                mAzureStorageConnectionString = "";
-            }
-            _utilArchivos = utilArchivos;
-            mGestorArchivos = new GestionArchivos(loggingService, utilArchivos, mLoggerFactory.CreateLogger<GestionArchivos>(), mLoggerFactory, pRutaArchivos: mRutaImagenes, pAzureStorageConnectionString: mAzureStorageConnectionString);
-            mGestorArchivosOntologias = new GestionArchivos(loggingService, utilArchivos, mLoggerFactory.CreateLogger<GestionArchivos>(), mLoggerFactory, pRutaArchivos: mRutaOntologias, pAzureStorageConnectionString: mAzureStorageConnectionStringOntologias);
+            mRutaImagenes = Path.Combine(env.ContentRootPath, UtilArchivos.ContentImagenes);
         }
 
-        #region Metodos
-
-
-        [HttpPost]
-        [RequestFormLimits(ValueLengthLimit = int.MaxValue, MultipartBodyLengthLimit = int.MaxValue)]
-        [Route("AgregarZIP")]
-        public ActionResult AgregarZIP(string pNombre, string pExtension, Guid? pProyectoID, string pFecha, IFormFile file, string pNombreVersion = null, string pNombreCarpeta = null)
+        mRutaOntologias = configService.GetRutaOntologias();
+        if (string.IsNullOrEmpty(mRutaOntologias))
         {
-            string personalizacion = (pProyectoID.HasValue ? pProyectoID.Value.ToString() : "ecosistema");
+            mRutaOntologias = Path.Combine(env.ContentRootPath, UtilArchivos.ContentOntologias);
+        }
 
-            personalizacion = (string.IsNullOrEmpty(pNombreCarpeta) ? personalizacion : pNombreCarpeta);
-            // Ruta archivos en uso
-            string ruta;
-            // Ruta raiz de historial
-            string rutaRaizVersiones;
-            // Ruta del historico que se esta subiendo
-            string rutaVersion;
-            if (string.IsNullOrEmpty(pNombreVersion))
+        _env = env;
+        _fileOperationsService = new FileOperationsService(mLoggingService, _env);
+
+        mRutaZipExe = Path.Combine(env.ContentRootPath, "zip");
+
+        mAzureStorageConnectionString = mConfigService.ObtenerAzureStorageConnectionString();
+
+        if (!string.IsNullOrEmpty(mAzureStorageConnectionString))
+        {
+            mAzureStorageConnectionStringOntologias = mAzureStorageConnectionString + "/" + UtilArchivos.ContentOntologias;
+            mAzureStorageConnectionString += "/" + UtilArchivos.ContentImagenes;
+        }
+        else if (mAzureStorageConnectionString == null)
+        {
+            mAzureStorageConnectionString = "";
+        }
+        _utilArchivos = utilArchivos;
+        mGestorArchivos = new GestionArchivos(loggingService, utilArchivos, mLoggerFactory.CreateLogger<GestionArchivos>(), mLoggerFactory, pRutaArchivos: mRutaImagenes, pAzureStorageConnectionString: mAzureStorageConnectionString);
+        mGestorArchivosOntologias = new GestionArchivos(loggingService, utilArchivos, mLoggerFactory.CreateLogger<GestionArchivos>(), mLoggerFactory, pRutaArchivos: mRutaOntologias, pAzureStorageConnectionString: mAzureStorageConnectionStringOntologias);
+    }
+
+    #region Metodos
+
+
+    [HttpPost]
+    [RequestFormLimits(ValueLengthLimit = int.MaxValue, MultipartBodyLengthLimit = int.MaxValue)]
+    [Route("AgregarZIP")]
+    public ActionResult AgregarZIP(string pNombre, string pExtension, Guid? pProyectoID, string pFecha, IFormFile file, string pNombreVersion = null, string pNombreCarpeta = null)
+    {
+        string personalizacion = (pProyectoID.HasValue ? pProyectoID.Value.ToString() : "ecosistema");
+
+        personalizacion = (string.IsNullOrEmpty(pNombreCarpeta) ? personalizacion : pNombreCarpeta);
+        // Ruta archivos en uso
+        string ruta;
+        // Ruta raiz de historial
+        string rutaRaizVersiones;
+        // Ruta del historico que se esta subiendo
+        string rutaVersion;
+        if (string.IsNullOrEmpty(pNombreVersion))
+        {
+            ruta = Path.Combine("proyectos", "personalizacion", personalizacion);
+            rutaRaizVersiones = Path.Combine("proyectos", "personalizacion", personalizacion, "historial");
+            rutaVersion = Path.Combine("proyectos", "personalizacion", personalizacion, "historial", pFecha);
+        }
+        else
+        {
+            ruta = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion);
+            rutaRaizVersiones = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion, "historial");
+            rutaVersion = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion, "historial", pFecha);
+        }
+        try
+        {
+            if (pExtension.ToLower().Equals(".zip") || pExtension.ToLower().Equals(".nupkg"))
             {
-                ruta = Path.Combine("proyectos", "personalizacion", personalizacion);
-                rutaRaizVersiones = Path.Combine("proyectos", "personalizacion", personalizacion, "historial");
-                rutaVersion = Path.Combine("proyectos", "personalizacion", personalizacion, "historial", pFecha);
-            }
-            else
-            {
-                ruta = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion);
-                rutaRaizVersiones = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion, "historial");
-                rutaVersion = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion, "historial", pFecha);
-            }
-            try
-            {
-                if (pExtension.ToLower().Equals(".zip") || pExtension.ToLower().Equals(".nupkg"))
+                if (mGestorArchivos.ComprobarExisteDirectorio(ruta).Result)
                 {
-                    if (mGestorArchivos.ComprobarExisteDirectorio(ruta).Result)
+                    CrearCopiaInicial(rutaRaizVersiones, ruta, pFecha);
+                }
+
+                mGestorArchivos.CrearFicheroFisicoDesdeStream(rutaVersion, pNombre + pExtension, file.OpenReadStream());
+
+                string rutaFichero = Path.Combine(mRutaImagenes, rutaVersion, pNombre + pExtension);
+                string rutaDescomprimir = Path.Combine(mRutaImagenes, ruta);
+
+                //if (string.IsNullOrEmpty(mAzureStorageConnectionString))
+                //{
+                //    UtilZip.Descomprimir(rutaFichero, rutaDescomprimir);
+                //}
+                //else
+                //{
+                //    mGestorArchivos.Descomprimir(pFichero, ruta);
+                //}
+                string rutaZip = mGestorArchivos.ObtenerRutaDirectorioZip(ruta);
+                //ProcessStartInfo procStartInfo = new ProcessStartInfo(Path.Combine(mRutaZipExe, "7z.exe"), $" x -y \"{Path.Combine("historial",pFecha,pNombre + pExtension)}\"");
+                ProcessStartInfo procStartInfo = new ProcessStartInfo("unzip", $" -o \"{Path.Combine("historial", pFecha, pNombre + pExtension)}\"");
+                procStartInfo.RedirectStandardOutput = true;
+                procStartInfo.WorkingDirectory = rutaZip;
+                procStartInfo.UseShellExecute = false;
+                procStartInfo.CreateNoWindow = false;
+                //Inicializa el proceso
+                Process proc = new Process();
+                proc.StartInfo = procStartInfo;
+                proc.Start();
+                while (!proc.StandardOutput.EndOfStream)
+                {
+                    string line = proc.StandardOutput.ReadLine();
+                }
+
+                ProcessStartInfo procStart = new ProcessStartInfo("chmod", $" 775 -R .");
+                procStart.RedirectStandardOutput = true;
+                procStart.WorkingDirectory = rutaZip;
+                procStart.UseShellExecute = false;
+                procStart.CreateNoWindow = false;
+                //Inicializa el proceso
+                Process process = new Process();
+                process.StartInfo = procStart;
+                process.Start();
+                while (!process.StandardOutput.EndOfStream)
+                {
+                    string line = process.StandardOutput.ReadLine();
+                }
+
+                if (pExtension.Equals(".nupkg"))
+                {
+
+                    if (Directory.Exists(Path.Combine(mRutaImagenes, ruta, "_rels")))
                     {
-                        CrearCopiaInicial(rutaRaizVersiones, ruta, pFecha);
+                        Directory.Delete(Path.Combine(mRutaImagenes, ruta, "_rels"), true);
                     }
-
-                    mGestorArchivos.CrearFicheroFisicoDesdeStream(rutaVersion, pNombre + pExtension, file.OpenReadStream());
-
-                    string rutaFichero = Path.Combine(mRutaImagenes, rutaVersion, pNombre + pExtension);
-                    string rutaDescomprimir = Path.Combine(mRutaImagenes, ruta);
-
-                    //if (string.IsNullOrEmpty(mAzureStorageConnectionString))
-                    //{
-                    //    UtilZip.Descomprimir(rutaFichero, rutaDescomprimir);
-                    //}
-                    //else
-                    //{
-                    //    mGestorArchivos.Descomprimir(pFichero, ruta);
-                    //}
-                    string rutaZip = mGestorArchivos.ObtenerRutaDirectorioZip(ruta);
-                    //ProcessStartInfo procStartInfo = new ProcessStartInfo(Path.Combine(mRutaZipExe, "7z.exe"), $" x -y \"{Path.Combine("historial",pFecha,pNombre + pExtension)}\"");
-                    ProcessStartInfo procStartInfo = new ProcessStartInfo("unzip", $" -o \"{Path.Combine("historial", pFecha, pNombre + pExtension)}\"");
-                    procStartInfo.RedirectStandardOutput = true;
-                    procStartInfo.WorkingDirectory = rutaZip;
-                    procStartInfo.UseShellExecute = false;
-                    procStartInfo.CreateNoWindow = false;
-                    //Inicializa el proceso
-                    Process proc = new Process();
-                    proc.StartInfo = procStartInfo;
-                    proc.Start();
-                    while (!proc.StandardOutput.EndOfStream)
+                    if (Directory.Exists(Path.Combine(mRutaImagenes, ruta, "package")))
                     {
-                        string line = proc.StandardOutput.ReadLine();
+                        Directory.Delete(Path.Combine(mRutaImagenes, ruta, "package"), true);
                     }
-
-                    ProcessStartInfo procStart = new ProcessStartInfo("chmod", $" 775 -R .");
-                    procStart.RedirectStandardOutput = true;
-                    procStart.WorkingDirectory = rutaZip;
-                    procStart.UseShellExecute = false;
-                    procStart.CreateNoWindow = false;
-                    //Inicializa el proceso
-                    Process process = new Process();
-                    process.StartInfo = procStart;
-                    process.Start();
-                    while (!process.StandardOutput.EndOfStream)
+                    if (System.IO.File.Exists(Path.Combine(mRutaImagenes, ruta, "[Content_Types].xml")))
                     {
-                        string line = process.StandardOutput.ReadLine();
+                        System.IO.File.Delete(Path.Combine(mRutaImagenes, ruta, "[Content_Types].xml"));
                     }
-
-                    if (pExtension.Equals(".nupkg"))
+                    string[] rutasArchivos = mGestorArchivos.ObtenerFicherosDeDirectorioYSubDirectorios(ruta).Result;
+                    foreach (string rutaArchivo in rutasArchivos)
                     {
-
-                        if (Directory.Exists(Path.Combine(mRutaImagenes, ruta, "_rels")))
+                        if (rutaArchivo.Contains(".nuspec"))
                         {
-                            Directory.Delete(Path.Combine(mRutaImagenes, ruta, "_rels"), true);
-                        }
-                        if (Directory.Exists(Path.Combine(mRutaImagenes, ruta, "package")))
-                        {
-                            Directory.Delete(Path.Combine(mRutaImagenes, ruta, "package"), true);
-                        }
-                        if (System.IO.File.Exists(Path.Combine(mRutaImagenes, ruta, "[Content_Types].xml")))
-                        {
-                            System.IO.File.Delete(Path.Combine(mRutaImagenes, ruta, "[Content_Types].xml"));
-                        }
-                        string[] rutasArchivos = mGestorArchivos.ObtenerFicherosDeDirectorioYSubDirectorios(ruta).Result;
-                        foreach (string rutaArchivo in rutasArchivos)
-                        {
-                            if (rutaArchivo.Contains(".nuspec"))
+                            if (System.IO.File.Exists(Path.Combine(mRutaImagenes, ruta, rutaArchivo)))
                             {
-                                if (System.IO.File.Exists(Path.Combine(mRutaImagenes, ruta, rutaArchivo)))
-                                {
-                                    System.IO.File.Delete(Path.Combine(mRutaImagenes, ruta, rutaArchivo));
-                                }
+                                System.IO.File.Delete(Path.Combine(mRutaImagenes, ruta, rutaArchivo));
                             }
                         }
                     }
+                }
 
-                    return Content("OK");
-                }
-                else
-                {
-                    return Content("ERROR");
-                }
+                return Content("OK");
             }
-            catch (Exception ex)
+            else
             {
-                mLoggingService.GuardarLogError(ex, mLogger);
                 return Content("ERROR");
             }
         }
+        catch (Exception ex)
+        {
+            mLoggingService.GuardarLogError(ex, mLogger);
+            return Content("ERROR");
+        }
+    }
 
-        [HttpPost]
-        [Route("DescargarZIP")]
-        public ActionResult DescargarZIP(Guid? pProyectoID, string pNombreVersion = null, string pNombreCarpeta = null, bool pCss = false, bool pImagenes = false)
+    [HttpPost]
+    [Route("DescargarZIP")]
+    public ActionResult DescargarZIP(Guid? pProyectoID, string pNombreVersion = null, string pNombreCarpeta = null, bool pCss = false, bool pImagenes = false)
+    {
+
+        string personalizacion = (pProyectoID.HasValue ? pProyectoID.Value.ToString() : "ecosistema");
+
+        mLoggingService.GuardarLogDebug("Entra peticion descargaZip Estilos", mLogger);
+
+        personalizacion = (string.IsNullOrEmpty(pNombreCarpeta) ? personalizacion : pNombreCarpeta);
+
+        byte[] respuesta = null;
+        // Ruta archivos en uso
+        string ruta;
+
+        if (string.IsNullOrEmpty(pNombreVersion))
+        {
+            ruta = Path.Combine("proyectos", "personalizacion", personalizacion);
+        }
+        else
+        {
+            ruta = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion);
+        }
+
+        mLoggingService.GuardarLogDebug("La ruta donde estaran los estilos es la siguiente: " + mRutaImagenes + "\\" + ruta, mLogger);
+
+        try
         {
 
-            string personalizacion = (pProyectoID.HasValue ? pProyectoID.Value.ToString() : "ecosistema");
-
-            mLoggingService.GuardarLogDebug("Entra peticion descargaZip Estilos", mLogger);
-
-            personalizacion = (string.IsNullOrEmpty(pNombreCarpeta) ? personalizacion : pNombreCarpeta);
-
-            byte[] respuesta = null;
-            // Ruta archivos en uso
-            string ruta;
-
-            if (string.IsNullOrEmpty(pNombreVersion))
+            //AzureStorage azureStorage = null;
+            //if (!string.IsNullOrEmpty(mAzureStorageConnectionString))
+            //{
+            //    GuardarLogTest("La cadena de conexion a Azure es: " + mAzureStorageConnectionString);
+            //    azureStorage = new AzureStorage(mAzureStorageConnectionString);
+            //}
+            string[] rutasArchivos = mGestorArchivos.ObtenerFicherosDeDirectorioYSubDirectorios(ruta).Result;
+            using (var ms = new MemoryStream())
             {
-                ruta = Path.Combine("proyectos", "personalizacion", personalizacion);
-            }
-            else
-            {
-                ruta = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion);
-            }
-
-            mLoggingService.GuardarLogDebug("La ruta donde estaran los estilos es la siguiente: " + mRutaImagenes + "\\" + ruta, mLogger);
-
-            try
-            {
-
-                //AzureStorage azureStorage = null;
-                //if (!string.IsNullOrEmpty(mAzureStorageConnectionString))
-                //{
-                //    GuardarLogTest("La cadena de conexion a Azure es: " + mAzureStorageConnectionString);
-                //    azureStorage = new AzureStorage(mAzureStorageConnectionString);
-                //}
-                string[] rutasArchivos = mGestorArchivos.ObtenerFicherosDeDirectorioYSubDirectorios(ruta).Result;
-                using (var ms = new MemoryStream())
+                using (var zipArchive = new ZipArchive(ms, ZipArchiveMode.Create, true))
                 {
-                    using (var zipArchive = new ZipArchive(ms, ZipArchiveMode.Create, true))
+                    foreach (string archivo in rutasArchivos)
                     {
-                        foreach (string archivo in rutasArchivos)
+                        if ((!archivo.StartsWith("versiones") && !archivo.StartsWith("historial") && !archivo.StartsWith("cms")) && ((!pCss && !pImagenes) || (!(!pCss && !pImagenes) && ((pCss && !CoomprobarFicheroMultimedia(archivo)) || (pImagenes && CoomprobarFicheroMultimedia(archivo))))))
                         {
-                            if ((!archivo.StartsWith("versiones") && !archivo.StartsWith("historial") && !archivo.StartsWith("cms")) && ((!pCss && !pImagenes) || (!(!pCss && !pImagenes) && ((pCss && !CoomprobarFicheroMultimedia(archivo)) || (pImagenes && CoomprobarFicheroMultimedia(archivo))))))
+                            //if (azureStorage == null)
                             {
-                                //if (azureStorage == null)
+                                byte[] bytes = System.IO.File.ReadAllBytes(Path.Combine(mRutaImagenes, ruta, archivo));
+                                var entry = zipArchive.CreateEntry(archivo);
+                                using (Stream s = entry.Open())
                                 {
-                                    byte[] bytes = System.IO.File.ReadAllBytes(Path.Combine(mRutaImagenes, ruta, archivo));
-                                    var entry = zipArchive.CreateEntry(archivo);
-                                    using (Stream s = entry.Open())
+                                    if (bytes.Length <= 50 * 1024 * 1024)
                                     {
-                                        if (bytes.Length <= 50 * 1024 * 1024)
-                                        {
-                                            s.Write(bytes, 0, bytes.Length);
-                                            s.Flush();
-                                        }
+                                        s.Write(bytes, 0, bytes.Length);
+                                        s.Flush();
                                     }
-                                    entry = null;
-                                    bytes = null;
                                 }
-                                //else
-                                //{
-                                //    byte[] bytes = azureStorage.DescargarDocumentoSubdirectorios(ruta, archivo).Result;
-                                //    var entry = zipArchive.CreateEntry(archivo);
-                                //    using (Stream s = entry.Open())
-                                //    {
-                                //        if (bytes.Length <= 50 * 1024 * 1024)
-                                //        {
-                                //            s.Write(bytes, 0, bytes.Length);
-                                //            s.Flush();
-                                //        }
-                                //    }
-                                //    entry = null;
-                                //    bytes = null;
-                                //}
+                                entry = null;
+                                bytes = null;
                             }
+                            //else
+                            //{
+                            //    byte[] bytes = azureStorage.DescargarDocumentoSubdirectorios(ruta, archivo).Result;
+                            //    var entry = zipArchive.CreateEntry(archivo);
+                            //    using (Stream s = entry.Open())
+                            //    {
+                            //        if (bytes.Length <= 50 * 1024 * 1024)
+                            //        {
+                            //            s.Write(bytes, 0, bytes.Length);
+                            //            s.Flush();
+                            //        }
+                            //    }
+                            //    entry = null;
+                            //    bytes = null;
+                            //}
                         }
                     }
-                    ms.Flush();
-
-                    respuesta = ms.ToArray();
                 }
+                ms.Flush();
 
-                rutasArchivos = null;
-                return File(respuesta, "application/zip");
-
+                respuesta = ms.ToArray();
             }
-            catch (Exception ex)
+
+            rutasArchivos = null;
+            return File(respuesta, "application/zip");
+
+        }
+        catch (Exception ex)
+        {
+            mLoggingService.GuardarLogError(ex, mLogger);
+        }
+        return null;
+    }
+
+    [NonAction]
+    private bool CoomprobarFicheroMultimedia(string archivo)
+    {
+        bool esValido = false;
+        if (archivo.EndsWith(".jpeg") || archivo.EndsWith(".jpg") || archivo.EndsWith(".jfif") || archivo.EndsWith(".exif") || archivo.EndsWith(".tiff") || archivo.EndsWith(".gif") || archivo.EndsWith(".png") || archivo.EndsWith(".ppm") || archivo.EndsWith(".pgm") || archivo.EndsWith(".pbm") || archivo.EndsWith(".pnm") || archivo.EndsWith(".hdr") || archivo.EndsWith(".webp") || archivo.EndsWith(".img") || archivo.EndsWith(".ico") || archivo.EndsWith(".bat") || archivo.EndsWith(".bpg") || archivo.EndsWith(".svg") || archivo.EndsWith(".webm") || archivo.EndsWith(".flv") || archivo.EndsWith(".mkv") || archivo.EndsWith(".vob") || archivo.EndsWith(".ogv") || archivo.EndsWith(".drc") || archivo.EndsWith(".ogg") || archivo.EndsWith(".gif") || archivo.EndsWith(".mng") || archivo.EndsWith(".gifv") || archivo.EndsWith(".avi") || archivo.EndsWith(".mts") || archivo.EndsWith(".m2ts") || archivo.EndsWith(".ts") || archivo.EndsWith(".mov") || archivo.EndsWith(".qt") || archivo.EndsWith(".wmv") || archivo.EndsWith(".yuv") || archivo.EndsWith(".rmvb") || archivo.EndsWith(".rm") || archivo.EndsWith(".asf") || archivo.EndsWith(".amv") || archivo.EndsWith(".m4p") || archivo.EndsWith(".mp4") || archivo.EndsWith(".m4v") || archivo.EndsWith(".mpg") || archivo.EndsWith(".mp2") || archivo.EndsWith(".mpeg") || archivo.EndsWith(".mpe") || archivo.EndsWith(".mpv") || archivo.EndsWith(".mpg") || archivo.EndsWith(".mpeg") || archivo.EndsWith(".m2v") || archivo.EndsWith(".svi") || archivo.EndsWith(".3gp") || archivo.EndsWith(".3g2") || archivo.EndsWith(".mxf") || archivo.EndsWith(".roq") || archivo.EndsWith(".nsv"))
+        {
+            return true;
+        }
+        return esValido;
+    }
+
+    //Metodo para devolver los archivos que sean de Estilo Web (css,js,fonts etc...)
+    [HttpPost]
+    [Route("DescargarZIPCss")]
+    public ActionResult DescargarZIPCss(Guid? pProyectoID, string pNombreVersion = null, string pNombreCarpeta = null)
+    {
+        return DescargarZIP(pProyectoID, pNombreVersion, pNombreCarpeta, true, false);
+    }
+
+    //Metodo para devolver los archivos que sean de Estilo Imagenes (jpg,png,gif etc...)
+    [HttpPost]
+    [Route("DescargarZIPImagenes")]
+    public ActionResult DescargarZIPImagenes(Guid? pProyectoID, string pNombreVersion = null, string pNombreCarpeta = null)
+    {
+        return DescargarZIP(pProyectoID, pNombreVersion, pNombreCarpeta, false, true);
+    }
+
+
+    /// <summary>
+    /// Crea una copia de seguridad de los archivos iniciales.
+    /// </summary>
+    /// <param name="pRutaRaizHistorial">Ruta donde se guardara el historial de subidas</param>
+    /// <param name="pDirectorio">Directorio del que se quiere realizar la copia</param>
+    /// <param name="pFecha">Fecha de la subida</param>
+    /// <returns></returns>
+    [NonAction]
+    private void CrearCopiaInicial(string pRutaRaizHistorial, string pDirectorio, string pFecha)
+    {
+        // Si no existe el directorio de historial, creamos una copia del contenido original
+        if (!mGestorArchivos.ComprobarExisteDirectorio(pRutaRaizHistorial).Result)
+        {
+            string rutaVersionInicial = Path.Combine(pRutaRaizHistorial, "_inicial");
+
+            if (string.IsNullOrEmpty(mAzureStorageConnectionString))
             {
-                mLoggingService.GuardarLogError(ex,mLogger);
-            }
-            return null;
-        }
+                // No hay azure, podemos comprimir:
+                string[] archivos = mGestorArchivos.ObtenerFicherosDeDirectorio(pDirectorio).Result;
+                string[] directorios = mGestorArchivos.ObtenerSubdirectoriosDeDirectorio(pDirectorio).Result;
 
-        [NonAction]
-        private bool CoomprobarFicheroMultimedia(string archivo)
-        {
-            bool esValido = false;
-            if (archivo.EndsWith(".jpeg") || archivo.EndsWith(".jpg") || archivo.EndsWith(".jfif") || archivo.EndsWith(".exif") || archivo.EndsWith(".tiff") || archivo.EndsWith(".gif") || archivo.EndsWith(".png") || archivo.EndsWith(".ppm") || archivo.EndsWith(".pgm") || archivo.EndsWith(".pbm") || archivo.EndsWith(".pnm") || archivo.EndsWith(".hdr") || archivo.EndsWith(".webp") || archivo.EndsWith(".img") || archivo.EndsWith(".ico") || archivo.EndsWith(".bat") || archivo.EndsWith(".bpg") || archivo.EndsWith(".svg") || archivo.EndsWith(".webm") || archivo.EndsWith(".flv") || archivo.EndsWith(".mkv") || archivo.EndsWith(".vob") || archivo.EndsWith(".ogv") || archivo.EndsWith(".drc") || archivo.EndsWith(".ogg") || archivo.EndsWith(".gif") || archivo.EndsWith(".mng") || archivo.EndsWith(".gifv") || archivo.EndsWith(".avi") || archivo.EndsWith(".mts") || archivo.EndsWith(".m2ts") || archivo.EndsWith(".ts") || archivo.EndsWith(".mov") || archivo.EndsWith(".qt") || archivo.EndsWith(".wmv") || archivo.EndsWith(".yuv") || archivo.EndsWith(".rmvb") || archivo.EndsWith(".rm") || archivo.EndsWith(".asf") || archivo.EndsWith(".amv") || archivo.EndsWith(".m4p") || archivo.EndsWith(".mp4") || archivo.EndsWith(".m4v") || archivo.EndsWith(".mpg") || archivo.EndsWith(".mp2") || archivo.EndsWith(".mpeg") || archivo.EndsWith(".mpe") || archivo.EndsWith(".mpv") || archivo.EndsWith(".mpg") || archivo.EndsWith(".mpeg") || archivo.EndsWith(".m2v") || archivo.EndsWith(".svi") || archivo.EndsWith(".3gp") || archivo.EndsWith(".3g2") || archivo.EndsWith(".mxf") || archivo.EndsWith(".roq") || archivo.EndsWith(".nsv"))
-            {
-                return true;
-            }
-            return esValido;
-        }
-
-        //Metodo para devolver los archivos que sean de Estilo Web (css,js,fonts etc...)
-        [HttpPost]
-        [Route("DescargarZIPCss")]
-        public ActionResult DescargarZIPCss(Guid? pProyectoID, string pNombreVersion = null, string pNombreCarpeta = null)
-        {
-            return DescargarZIP(pProyectoID, pNombreVersion, pNombreCarpeta, true, false);
-        }
-
-        //Metodo para devolver los archivos que sean de Estilo Imagenes (jpg,png,gif etc...)
-        [HttpPost]
-        [Route("DescargarZIPImagenes")]
-        public ActionResult DescargarZIPImagenes(Guid? pProyectoID, string pNombreVersion = null, string pNombreCarpeta = null)
-        {
-            return DescargarZIP(pProyectoID, pNombreVersion, pNombreCarpeta, false, true);
-        }
-
-
-        /// <summary>
-        /// Crea una copia de seguridad de los archivos iniciales.
-        /// </summary>
-        /// <param name="pRutaRaizHistorial">Ruta donde se guardara el historial de subidas</param>
-        /// <param name="pDirectorio">Directorio del que se quiere realizar la copia</param>
-        /// <param name="pFecha">Fecha de la subida</param>
-        /// <returns></returns>
-        [NonAction]
-        private void CrearCopiaInicial(string pRutaRaizHistorial, string pDirectorio, string pFecha)
-        {
-            // Si no existe el directorio de historial, creamos una copia del contenido original
-            if (!mGestorArchivos.ComprobarExisteDirectorio(pRutaRaizHistorial).Result)
-            {
-                string rutaVersionInicial = Path.Combine(pRutaRaizHistorial, "_inicial");
-
-                if (string.IsNullOrEmpty(mAzureStorageConnectionString))
+                string[] rutasArchivos = new string[archivos.Length + directorios.Length];
+                for (int i = 0; i < archivos.Length; i++)
                 {
-                    // No hay azure, podemos comprimir:
-                    string[] archivos = mGestorArchivos.ObtenerFicherosDeDirectorio(pDirectorio).Result;
-                    string[] directorios = mGestorArchivos.ObtenerSubdirectoriosDeDirectorio(pDirectorio).Result;
-
-                    string[] rutasArchivos = new string[archivos.Length + directorios.Length];
-                    for (int i = 0; i < archivos.Length; i++)
-                    {
-                        rutasArchivos[i] = Path.Combine(mRutaImagenes, pDirectorio, archivos[i]);
-                    }
-                    for (int i = archivos.Length; i < rutasArchivos.Length; i++)
-                    {
-                        if (!directorios[i - archivos.Length].Equals("versiones"))
-                        {
-                            rutasArchivos[i] = Path.Combine(mRutaImagenes, pDirectorio, directorios[i - archivos.Length]);
-                        }
-                    }
-
-                    mGestorArchivos.CrearDirectorioFisico(rutaVersionInicial);
-
-                    UtilZip.Comprimir(rutasArchivos, Path.Combine(mRutaImagenes, rutaVersionInicial, "version_inicial.zip"));
+                    rutasArchivos[i] = Path.Combine(mRutaImagenes, pDirectorio, archivos[i]);
                 }
-                else
+                for (int i = archivos.Length; i < rutasArchivos.Length; i++)
                 {
-                    // Hay azure, copiamos los archivos en otra carpeta: 
-                    mGestorArchivos.CopiarArchivosDeDirectorio(pDirectorio, rutaVersionInicial, true);
+                    if (!directorios[i - archivos.Length].Equals("versiones"))
+                    {
+                        rutasArchivos[i] = Path.Combine(mRutaImagenes, pDirectorio, directorios[i - archivos.Length]);
+                    }
                 }
 
-            }
-        }
+                mGestorArchivos.CrearDirectorioFisico(rutaVersionInicial);
 
-        #endregion
-
-
-        [HttpPost]
-        [Route("DescargarRutasFicheros")]
-        public ActionResult DescargarRutasFicheros(Guid? pProyectoID, string pNombreVersion = null, string pNombreCarpeta = null)
-        {
-
-            string personalizacion = (pProyectoID.HasValue ? pProyectoID.Value.ToString() : "ecosistema");
-
-            mLoggingService.GuardarLogDebug("Entra peticion descargaZip Estilos", mLogger);
-
-            personalizacion = (string.IsNullOrEmpty(pNombreCarpeta) ? personalizacion : pNombreCarpeta);
-
-            List<string> respuesta = new List<string>();
-            // Ruta archivos en uso
-            string ruta;
-
-
-            if (string.IsNullOrEmpty(pNombreVersion))
-            {
-                ruta = Path.Combine("proyectos", "personalizacion", personalizacion);
+                UtilZip.Comprimir(rutasArchivos, Path.Combine(mRutaImagenes, rutaVersionInicial, "version_inicial.zip"));
             }
             else
             {
-                ruta = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion);
+                // Hay azure, copiamos los archivos en otra carpeta: 
+                mGestorArchivos.CopiarArchivosDeDirectorio(pDirectorio, rutaVersionInicial, true);
             }
 
-            mLoggingService.GuardarLogDebug("La ruta donde estaran los estilos es la siguiente: " + mRutaImagenes + "\\" + ruta, mLogger);
+        }
+    }
 
-            try
+    #endregion
+
+
+    [HttpPost]
+    [Route("DescargarRutasFicheros")]
+    public ActionResult DescargarRutasFicheros(Guid? pProyectoID, string pNombreVersion = null, string pNombreCarpeta = null)
+    {
+
+        string personalizacion = (pProyectoID.HasValue ? pProyectoID.Value.ToString() : "ecosistema");
+
+        mLoggingService.GuardarLogDebug("Entra peticion descargaZip Estilos", mLogger);
+
+        personalizacion = (string.IsNullOrEmpty(pNombreCarpeta) ? personalizacion : pNombreCarpeta);
+
+        List<string> respuesta = new List<string>();
+        // Ruta archivos en uso
+        string ruta;
+
+
+        if (string.IsNullOrEmpty(pNombreVersion))
+        {
+            ruta = Path.Combine("proyectos", "personalizacion", personalizacion);
+        }
+        else
+        {
+            ruta = Path.Combine("proyectos", "personalizacion", personalizacion, "versiones", pNombreVersion);
+        }
+
+        mLoggingService.GuardarLogDebug("La ruta donde estaran los estilos es la siguiente: " + mRutaImagenes + "\\" + ruta, mLogger);
+
+        try
+        {
+
+            //AzureStorage azureStorage = null;
+            //if (!string.IsNullOrEmpty(mAzureStorageConnectionString))
+            //{
+            //    GuardarLogTest("La cadena de conexion a Azure es: " + mAzureStorageConnectionString);
+            //    azureStorage = new AzureStorage(mAzureStorageConnectionString);
+            //}
+            string[] rutasArchivos = mGestorArchivos.ObtenerFicherosDeDirectorioYSubDirectorios(ruta).Result;
+            using (var ms = new MemoryStream())
             {
-
-                //AzureStorage azureStorage = null;
-                //if (!string.IsNullOrEmpty(mAzureStorageConnectionString))
-                //{
-                //    GuardarLogTest("La cadena de conexion a Azure es: " + mAzureStorageConnectionString);
-                //    azureStorage = new AzureStorage(mAzureStorageConnectionString);
-                //}
-                string[] rutasArchivos = mGestorArchivos.ObtenerFicherosDeDirectorioYSubDirectorios(ruta).Result;
-                using (var ms = new MemoryStream())
+                using (var zipArchive = new ZipArchive(ms, ZipArchiveMode.Create, true))
                 {
-                    using (var zipArchive = new ZipArchive(ms, ZipArchiveMode.Create, true))
+                    foreach (string archivo in rutasArchivos)
                     {
-                        foreach (string archivo in rutasArchivos)
+                        if (!archivo.StartsWith("versiones") && !archivo.StartsWith("historial") && !archivo.StartsWith("cms"))
                         {
-                            if (!archivo.StartsWith("versiones") && !archivo.StartsWith("historial") && !archivo.StartsWith("cms"))
-                            {
-                                respuesta.Add(Path.Combine(mRutaImagenes, ruta, archivo));
-                            }
+                            respuesta.Add(Path.Combine(mRutaImagenes, ruta, archivo));
                         }
                     }
-                    ms.Flush();
                 }
-
-                rutasArchivos = null;
-
-                return Ok(respuesta);
-
-            }
-            catch (Exception ex)
-            {
-                mLoggingService.GuardarLogError(ex, mLogger);
+                ms.Flush();
             }
 
-            return null;
+            rutasArchivos = null;
+
+            return Ok(respuesta);
+
         }
+        catch (Exception ex)
+        {
+            mLoggingService.GuardarLogError(ex, mLogger);
+        }
+
+        return null;
     }
 }

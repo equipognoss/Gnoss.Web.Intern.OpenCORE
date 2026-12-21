@@ -8,30 +8,29 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
-namespace Gnoss.Web.Intern.Services
+namespace Gnoss.Web.Intern.Services;
+
+public class FileOperationsService
 {
-    public class FileOperationsService
+    private LoggingService _loggingService;
+    private IWebHostEnvironment _env;
+    private ILogger<FileOperationsService> _logger;
+
+    public FileOperationsService(LoggingService loggingService, IWebHostEnvironment env)
     {
-        private LoggingService _loggingService;
-        private IWebHostEnvironment _env;
-        private ILogger<FileOperationsService> _logger;
+        _loggingService = loggingService;
+        _env = env;
+        _logger = loggingService.CrearLogger<FileOperationsService>();
+    }
 
-        public FileOperationsService(LoggingService loggingService, IWebHostEnvironment env)
+    public byte[] ReadFileBytes(IFormFile file)
+    {
+        byte[] fileBytes = null;
+        using (var ms = new MemoryStream())
         {
-            _loggingService = loggingService;
-            _env = env;
-            _logger = loggingService.CrearLogger<FileOperationsService>();
+            file.CopyTo(ms);
+            fileBytes = ms.ToArray();
         }
-
-        public byte[] ReadFileBytes(IFormFile file)
-        {
-            byte[] fileBytes = null;
-            using (var ms = new MemoryStream())
-            {
-                file.CopyTo(ms);
-                fileBytes = ms.ToArray();
-            }
-            return fileBytes;
-        }
+        return fileBytes;
     }
 }
